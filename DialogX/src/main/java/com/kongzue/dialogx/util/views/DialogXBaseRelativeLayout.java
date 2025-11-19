@@ -15,7 +15,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.RelativeLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Px;
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
@@ -72,6 +75,45 @@ public class DialogXBaseRelativeLayout extends RelativeLayout {
     }
 
     private boolean isInited = false;
+
+    private OnBackInvokedCallback onBackInvokedCallback;
+
+    private void registerBackCallback() {
+        if (onBackInvokedCallback != null) unregisterBackCallback();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (onBackPressedListener != null && !parentDialog.get().isHide() && interceptBack) {
+                onBackInvokedCallback = () -> {
+                    onBackPressedListener.onBackPressed();
+                };
+                OnBackInvokedDispatcher dispatcher = findOnBackInvokedDispatcher();
+                if (dispatcher != null) {
+                    dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, onBackInvokedCallback);
+
+                }
+            }
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE){
+            if (onBackInvokedCallback == null)registerBackCallback();
+        }else if (visibility == GONE){
+            unregisterBackCallback();
+        }
+    }
+
+    private void unregisterBackCallback() {
+        if (onBackInvokedCallback == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedDispatcher dispatcher = findOnBackInvokedDispatcher();
+            if (dispatcher != null) {
+                dispatcher.unregisterOnBackInvokedCallback(onBackInvokedCallback);
+            }
+            onBackInvokedCallback = null;
+        }
+    }
 
     private void init(AttributeSet attrs) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -255,6 +297,7 @@ public class DialogXBaseRelativeLayout extends RelativeLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        registerBackCallback();
         if (!isInEditMode()) {
             if (getParentDialog() == null || getParentDialog().getOwnActivity() == null) return;
             if (onLifecycleCallBack != null) {
@@ -269,6 +312,7 @@ public class DialogXBaseRelativeLayout extends RelativeLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        unregisterBackCallback();
         if (onLifecycleCallBack != null) {
             onLifecycleCallBack.onDismiss();
         }

@@ -513,7 +513,7 @@ public abstract class BaseDialog implements LifecycleOwner {
     }
 
     public static void gc() {
-        if (DialogX.autoGC){
+        if (DialogX.autoGC) {
             System.gc();
         }
     }
@@ -696,6 +696,8 @@ public abstract class BaseDialog implements LifecycleOwner {
     protected boolean dismissAnimFlag;
     protected boolean preShow;
 
+    private LifecycleEventObserver recycleObserver;
+
     protected void beforeShow() {
         preShow = true;
         dismissAnimFlag = false;
@@ -711,17 +713,19 @@ public abstract class BaseDialog implements LifecycleOwner {
         if (style.styleVer != DialogXStyle.styleVer) {
             error("DialogX 所引用的 Style 不符合当前适用版本：" + DialogXStyle.styleVer + " 引入的 Style(" + style.getClass().getSimpleName() + ") 版本" + style.styleVer);
         }
-
-        if (dialogImplMode != DialogX.IMPL_MODE.VIEW && getOwnActivity() instanceof LifecycleOwner) {
-            Lifecycle lifecycle = ((LifecycleOwner) getOwnActivity()).getLifecycle();
-            lifecycle.addObserver(new LifecycleEventObserver() {
+        Activity activity = getOwnActivity();
+        if (dialogImplMode != DialogX.IMPL_MODE.VIEW && activity instanceof LifecycleOwner) {
+            Lifecycle lifecycle = ((LifecycleOwner) activity).getLifecycle();
+            recycleObserver = new LifecycleEventObserver() {
                 @Override
                 public void onStateChanged(@NonNull LifecycleOwner source, @NonNull Lifecycle.Event event) {
                     if (event == Lifecycle.Event.ON_DESTROY) {
-                        recycleDialog(getOwnActivity());
+                        recycleDialog(activity);
+                        source.getLifecycle().removeObserver(this);
                     }
                 }
-            });
+            };
+            lifecycle.addObserver(recycleObserver);
         }
 
         // Hide IME
@@ -978,6 +982,13 @@ public abstract class BaseDialog implements LifecycleOwner {
 
     protected void onDialogDismiss() {
         if (onDismissRunnable != null) onDismissRunnable.run(this);
+        if (boundDismissLifecycleOwner != null) {
+            boundDismissLifecycleOwner.getLifecycle().removeObserver(dismissObserver);
+        }
+        if (recycleObserver != null && getOwnActivity() instanceof LifecycleOwner) {
+            ((LifecycleOwner) getOwnActivity()).getLifecycle().removeObserver(recycleObserver);
+            recycleObserver = null;
+        }
     }
 
     @NonNull
@@ -1165,17 +1176,24 @@ public abstract class BaseDialog implements LifecycleOwner {
 
     public abstract void callDialogDismiss();
 
-    protected void bindDismissWithLifecycleOwnerPrivate(LifecycleOwner owner) {
-        if (owner == null) return;
-        owner.getLifecycle().addObserver(new LifecycleEventObserver() {
-            @Override
-            public void onStateChanged(@NonNull LifecycleOwner source, @NonNull Lifecycle.Event event) {
-                if (event == Lifecycle.Event.ON_DESTROY) {
-                    callDialogDismiss();
-                    source.getLifecycle().removeObserver(this);
-                }
+    private final LifecycleEventObserver dismissObserver = new LifecycleEventObserver() {
+        @Override
+        public void onStateChanged(@NonNull LifecycleOwner source, @NonNull Lifecycle.Event event) {
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                callDialogDismiss();
+                source.getLifecycle().removeObserver(this);
             }
-        });
+        }
+    };
+    private LifecycleOwner boundDismissLifecycleOwner;
+
+    protected void bindDismissWithLifecycleOwnerPrivate(LifecycleOwner owner) {
+        if (owner == null || boundDismissLifecycleOwner == owner) return;
+        if (boundDismissLifecycleOwner != null) {
+            boundDismissLifecycleOwner.getLifecycle().removeObserver(dismissObserver);
+        }
+        boundDismissLifecycleOwner = owner;
+        owner.getLifecycle().addObserver(dismissObserver);
     }
 
     public int getCustomDialogLayoutResId(boolean isLightTheme) {

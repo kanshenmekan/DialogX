@@ -585,12 +585,12 @@ public class PopTip extends BaseDialog implements NoTouchInterface {
                 }
             });
 
-            boxRoot.setOnBackPressedListener(new DialogXBaseRelativeLayout.PrivateBackPressedListener() {
-                @Override
-                public boolean onBackPressed() {
-                    return false;
-                }
-            });
+//            boxRoot.setOnBackPressedListener(new DialogXBaseRelativeLayout.PrivateBackPressedListener() {
+//                @Override
+//                public boolean onBackPressed() {
+//                    return false;
+//                }
+//            });
 
             boxRoot.post(new Runnable() {
                 @Override
